@@ -21,12 +21,19 @@ Mesh quad  = Meshes.Create("quad", vertices, uvs, triangles);
 Mesh none  = Meshes.Empty;                                                         // blank out a part of a model
 ```
 
-A model embedded in your DLL is read from a stream; with your mod's version it is cached like a file:
+A model embedded in your DLL is read from a stream; with a version it is cached like a file:
 
 ```csharp
 var asm = typeof(MyModPlugin).Assembly;
-Mesh tower = Meshes.LoadDkmesh("tower", () => asm.GetManifestResourceStream("MyMod.models.tower.dkmesh"), "1.0.0", out var f, out var y);
+byte[] bytes;
+using (var s = asm.GetManifestResourceStream("MyMod.models.tower.dkmesh"))
+using (var m = new MemoryStream()) { s.CopyTo(m); bytes = m.ToArray(); }
+string version = MyModPlugin.Version + "+" + Convert.ToHexString(SHA1.HashData(bytes)).Substring(0, 12);
+Mesh tower = Meshes.LoadDkmesh("tower", () => new MemoryStream(bytes), version, out var f, out var y);
 ```
+
+The cache is used for as long as the version stays the same. With only your mod's version, a model you change without raising the version is never read again
+(the game keeps showing the old one), so let the version change with the model, as above with a hash of its bytes.
 
 ## Sprites and prefab copies
 
@@ -81,6 +88,25 @@ Core.Civilizations.WhenGameDataLoaded(() => {
 });
 
 var view = new IconView { Pitch = 30f, Yaw = 45f, Padding = 0.1f };            // your own angle
+```
+
+A rendered sprite is named `<name> <colour index>`. When it becomes a building's icon, the game also writes that name into texts (the build bar's tooltip, the game
+log), so add the sprites to the text pictures too, each copying the size of the icon it replaces. Otherwise the text shows the raw `<sprite name="...">` tag.
+
+```csharp
+var oldIcons = myVisual.icons;   // the icons of the building your model was copied from
+IconRenderer.PlayerColours("author.my-building", myVisual.gameObject, IconView.Building, 256, 256,
+    sprites => {
+        myVisual.icons = new Il2CppReferenceArray<Sprite>(sprites);
+        var entries = new List<TextSprites.Entry>();
+        for (int i = 0; i < sprites.Length; i++) {
+            var s = sprites[i];
+            string like = oldIcons[Math.Min(i, oldIcons.Length - 1)].name;   // size from the old icon
+            entries.Add(new TextSprites.Entry(s.name, like, () => Sprites.ReadableCopy(s)));
+        }
+        string key = IconRenderer.CacheKey("author.my-building");
+        TextSprites.AddLike("author.my-building Text", entries, key);
+    });
 ```
 
 Set `[Debug] SaveIconPictures = true` in ModCore's config to get every rendered sheet as a PNG in `BepInEx\cache\ModCore\icon-pictures`.
