@@ -63,6 +63,8 @@ list?.ToBottom();
 | `Weight`, `WeightW`, `WeightH` | Share the free space |
 | `Fill`, `FillWidth`, `FillHeight` | Weight 1 |
 
+Give a row of buttons a `Height`. A row without one takes the free height left in the window and stretches its buttons.
+
 Containers also have `Spacer`, `Separator`, `Spacing`, `Padding`, `Clear` and `Remove`.
 
 ## Widgets
@@ -77,6 +79,8 @@ var button   = w.Body.Button("Apply", Apply);
 button?.Icon("Misc-Check");
 button?.Tooltip("Apply changes");
 var status   = w.Body.Text("Ready.");
+var tabs     = w.Body.Tabs(new[] { "Units", "Buildings" }, 0, i => ShowPage(i));       // the Settings window's tab titles
+var name     = w.Body.Input("", v => Log.LogInfo("typed: " + v), "Name");              // one line of text
 ```
 
 Update the handles instead of rebuilding the window:
@@ -98,6 +102,8 @@ dropdown?.Set(2);
 | `Toggle` | `Value`, `Set`, `Text`, `Interactable` |
 | `Slider` | `Value`, `Set`, `Range`, `Format`, `WholeNumbers`, `Interactable` |
 | `Dropdown` | `Index`, `Selected`, `Count`, `Set`, `Options`, `Interactable` |
+| `Tabs` | `Index`, `Select` (without the callback), `Text`, `Interactable` |
+| `Input` | `Value`, `Interactable` |
 
 ## Images and pointer input
 

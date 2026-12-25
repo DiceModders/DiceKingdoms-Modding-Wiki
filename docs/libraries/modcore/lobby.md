@@ -1,5 +1,5 @@
 ---
-summary: ModCore lobby API - members and host, lobby rules the host sets for everybody (frozen at match start), per-civilization rule groups, the version and compatibility check
+summary: ModCore lobby API - members and host, lobby rules the host sets for everybody (frozen at match start), rule groups and sections, locked rules, presets, the version and compatibility check
 ---
 
 # Lobby and rules
@@ -49,6 +49,9 @@ if (meteors.Value) SpawnMeteor();                          // host's value, froz
 | `IsNonDefault` | Changed from the default (this triggers compatibility warnings) |
 | `AffectsSimulation` | `false` for purely visual rules: they never cause a warning |
 | `Group` / `InGroup(group)` | The heading it is listed under (below) |
+| `Section` / `InSection(section)` | The part of the lobby screen a rule without a heading asks for (below) |
+| `InOwnWindow()` | Your own window shows this rule: lobby screens leave it out |
+| `LockedWhen(note)` / `LockNote` | Another setting decides this rule now: screens show it locked with the note (below) |
 
 Prefix keys with your mod id; registering a key twice returns the same rule. `Core.Lobby.Rules.All` lists every rule with the mod that registered it, `Registered` fires for new ones. `Core.Lobby.Rules.Fixed` is true while the values are frozen for a match; a rule that changes the islands (read in `IslandGrid.Awake`) should act only then, so menu and editor islands stay normal.
 
@@ -77,8 +80,46 @@ foreach (LobbyGroup g in Core.Lobby.Groups.All) {          // sorted: built-in c
 Core.Lobby.Groups.Changed += RebuildList;
 ```
 
-Register a group's on/off switch first: [ModBridge](../modbridge.md) shows a heading's first rule, when it is a tick, as that heading's switch in the list, and two or
-more other rules in the heading's own window.
+Register a group's on/off switch first and give it the heading's title: [ModBridge](../modbridge.md) shows it as the tick on the heading's line, and the other rules in the
+heading's own window.
+
+A heading or a rule can also ask for a part of the lobby screen. It is a hint: a screen that does not know the name lists it under `Other`.
+
+```csharp
+events.Section = LobbySections.Gameplay;                                               // World, Buildings, Gameplay, Match, Other
+Core.Lobby.Rules.Toggle("author.fog", "Fog", false).InSection(LobbySections.World);    // a rule without a heading
+```
+
+What each section is for: [Where your mod is listed](../modbridge.md#where-your-mod-is-listed).
+
+## Locked rules
+
+When another setting decides what your rule would, say so instead of letting the host change a number that does nothing. The callback returns the note to show, or `null`
+while the rule is free.
+
+```csharp
+farms.LockedWhen(() => Core.Buildings.OwnerOf(BuildingTypeName.FARM) is string owner ? "Set by " + owner : null);
+```
+
+This only changes how screens show the rule. Its value is still synced and frozen, so your code must ignore it while the other setting decides.
+
+## Presets
+
+`Core.Lobby.Presets` saves every lobby rule together with the game's own match settings (timer, multi meteor, teams, wonder victory). Your rules are included without any
+code. [ModBridge](../modbridge.md) has the window for it.
+
+```csharp
+Core.Lobby.Presets.Save("Big islands");              // BepInEx\config\DiceModders.Presets\Big islands.txt
+Core.Lobby.Presets.Load("Big islands");              // the host, before the match
+string code = Core.Lobby.Presets.Export();           // everybody: the settings of this lobby as a short code
+int applied = Core.Lobby.Presets.Import(code);       // the host, before the match; -1 when not allowed or not a code
+```
+
+- Unknown keys are ignored and missing ones stay as they are, so a preset still loads when the players have other mods than the one who made it.
+- Values are read like the lobby data, so a number outside your `min` and `max` is moved to the nearest allowed one.
+- The settings of the last match the player hosted come back once when he opens a new lobby (`Presets.RestoreLast`, on by default).
+
+The code is `DKP1:` followed by Base64 of the raw DEFLATE of UTF-8 text, one `key=value` line per setting, sorted by key.
 
 ## Version and compatibility check
 

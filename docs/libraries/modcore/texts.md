@@ -69,7 +69,7 @@ Titles given in code are looked up in your texts by key, so the code keeps its E
 |---|---|
 | A lobby rule's title / description | `rule.<rule key>.title`, `rule.<rule key>.description` |
 | One choice of a choice rule | `rule.<rule key>.choice.<n>` (from 0) |
-| A heading made with `Core.Lobby.Groups.Get` | `group.<group key>.title` |
+| A heading made with `Core.Lobby.Groups.Get` | `group.<group key>.title`, `group.<group key>.description` (its tooltip in the lobby) |
 | A hotkey's name | `hotkey.<hotkey id>.title` |
 
 ```csharp

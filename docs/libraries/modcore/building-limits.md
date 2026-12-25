@@ -1,5 +1,5 @@
 ---
-summary: ModCore building limits - how many buildings of one kind an island may have, suggested by the mod that adds the building, changeable by the host through a lobby mod, checked the same way on every computer
+summary: ModCore building limits - how many buildings of one kind an island may have, suggested by the mod that adds the building, changeable by the host through a lobby mod, limits that depend on the island, checked the same way on every computer
 ---
 
 # Building limits
@@ -44,12 +44,33 @@ The answer must be the same on every computer during the match: a lobby rule's `
 rule's default. Then a host who changes nothing gives the same limits as a player without your mod, and ModCore requires your mod from everybody only once a number
 differs from its default ([Lobby and rules](lobby.md)). The function is asked with base buildings only. There is one source: a second `SetLimits` replaces the first.
 
+## Limits that depend on the island
+
+A limit can follow something the island's player did, for example a technology. The function gets the island and a base building; 0 means no limit.
+
+```csharp
+Core.Buildings.AddIslandLimits("My limits",
+    (island, type) => type == BuildingTypeName.SORCERER_TOWER && HasLearnt(island, TechnologyName.RITUALS) ? 3 : 0);
+```
+
+It is combined with the other limits, and the strictest one wins. It must give the same answer on every computer at the same step, so read only synced game state (the
+island's buildings and learnt technologies) and frozen lobby rule values. There is one function per name: the same name again replaces it, `null` removes it.
+
+With a third function your mod can own buildings. For those only the island limits count, and the host's number and the suggested limit are ignored. A lobby mod can then
+show its own number [locked](lobby.md#locked-rules).
+
+```csharp
+Core.Buildings.AddIslandLimits("My limits", LimitFor, type => pairs.Has(type));   // these buildings follow only my limits
+string owner = Core.Buildings.OwnerOf(BuildingTypeName.SORCERER_TOWER);           // "My limits", or null
+```
+
 ## Read the limits
 
 ```csharp
-int limit = Core.Buildings.LimitOf(BuildingTypeName.GUARD_TOWER_UP);    // the Guard Tower's; 0 = none
+int here  = Core.Buildings.LimitOn(island, BuildingTypeName.GUARD_TOWER);   // the limit checked on this island; 0 = none
+int limit = Core.Buildings.LimitOf(BuildingTypeName.GUARD_TOWER_UP);    // the same for every island (the Guard Tower's), without island limits
 int count = Core.Buildings.CountOn(island, BuildingTypeName.GUARD_TOWER);   // plain and upgraded ones
-bool full = limit > 0 && count >= limit;
+bool full = here > 0 && count >= here;
 var baseType = Core.Buildings.BaseOf(BuildingTypeName.GUARD_TOWER_UP);  // GUARD_TOWER
 ```
 
@@ -58,15 +79,19 @@ data is loaded.
 
 ## How it is checked
 
-ModCore patches these game functions when the first mod calls `SuggestLimit` or `SetLimits`; without one the game is unchanged.
+ModCore patches these game functions when the first mod calls `SuggestLimit`, `SetLimits` or `AddIslandLimits`; without one the game is unchanged.
 
 - **`BuildData.CanBuildType`** (postfix): the check that counts. The game runs it in `DoAction` when a planned building is placed
   ([Build phase](../../game-architecture/build-phase.md#checks-and-effects)), on every computer at the same step and with the buildings placed earlier in the phase
   already on the island, so all computers refuse the same one. Computer players' buildings go through it too.
 - **`BuildData.PlaceBuildingBulk`** (prefix): walls come in groups of ten and the game checks the type once per group, so a group that would go over the limit is
   refused when it is planned.
+- **`AIPlay.AssertAction`** (prefix): a computer player puts walls around some buildings without asking first, and a refused action ends its build turn with an
+  exception. A ring of walls refused by the limit is left out instead, and the building stays.
+- **`Satanism`'s iterator** (`MoveNext`, postfix): this disaster turns a house into a Sorcerer Tower without the build check. If the island then has more Sorcerer Towers than
+  its limit, random ones burn down until the limit is met. The towers are sorted by position and drawn from the disaster's own random state, so every computer burns the same ones.
 - **`BuildInterface.RefreshBuildingButtons`** (prefix and postfix): a building at its limit is greyed out (`buildingButtons[i].button.Interactable = false`).
-- **`BuildData.CanAfford`** (postfix): false at the limit, so placing with Shift held stops there. It is left alone while the build bar is redrawn: there a false
+- **`BuildData.CanAfford`** (postfix): false at the limit, so placing with Shift held stops there and a computer player picks another building. It is left alone while the build bar is redrawn: there a false
   result would make the tooltip list missing resources ([Interface behaviour](../../game-architecture/interface.md#build-bar-buttons)).
 - **`BuildData.CanAffordBulk`** (postfix): the wall placer turns red when the dragged walls would go over.
 - **`BuildInterface.TooltipText`** (postfix): adds "On this island: n of m" in the game's language.
